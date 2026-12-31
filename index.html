@@ -5,28 +5,84 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bentley's Code</title>
   <style>
-    body { margin: 0; font-family: sans-serif; }
-    iframe { display: block; width: 100vw; height: 100vh; border: 0; }
-    #status { padding: 16px; margin: 0; white-space: pre-wrap; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #c1121f; font-family: sans-serif; }
+    body { display: flex; flex-direction: column; height: 100dvh; }
+    #status { margin: 0; padding: 16px; color: white; white-space: pre-wrap; }
+    #screen { flex: 1; min-height: 0; position: relative; }
+    iframe { position: absolute; width: 100%; height: 100%; border: 0; }
+
+    /* Arrow pad: only shown on touchscreens */
+    #arrowPad { display: none; grid-template-columns: repeat(3, 56px); grid-auto-rows: 48px;
+                gap: 6px; justify-content: center; padding: 8px; }
+    #arrowPad button { font-size: 22px; border: 0; border-radius: 10px; background: white; color: #c1121f;
+                       touch-action: none; user-select: none; -webkit-user-select: none; }
+    #arrowPad button:active { opacity: 0.6; }
+    [data-key="Up"]    { grid-area: 1 / 2; }
+    [data-key="Left"]  { grid-area: 2 / 1; }
+    [data-key="Down"]  { grid-area: 2 / 2; }
+    [data-key="Right"] { grid-area: 2 / 3; }
   </style>
 </head>
 <body>
   <pre id="status">Loading Python...</pre>
   <div id="screen"></div>
+  <div id="arrowPad">
+    <button data-key="Up">&#9650;</button>
+    <button data-key="Left">&#9664;</button>
+    <button data-key="Down">&#9660;</button>
+    <button data-key="Right">&#9654;</button>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.js"></script>
   <script>
     const statusBox = document.getElementById("status");
+    const screenBox = document.getElementById("screen");
+    const arrowPad = document.getElementById("arrowPad");
+    const isTouch = navigator.maxTouchPoints > 0;
+
+    // Styles added inside the Tkinter frame
+    const frameStyle = `<style>
+      html, html body, #desktop { background: #c1121f !important; }
+      @media (any-pointer: coarse) {
+        /* a bigger, invisible grab area on the window's corner */
+        .tkw-resize.se { width: 44px; height: 44px; right: -12px; bottom: -12px; z-index: 1000; }
+      }
+    </style>`;
 
     // Gives each Tk() window a place to draw and a line back to Python
     function openPort(html) {
       const frame = document.createElement("iframe");
       const channel = new MessageChannel();
       frame.onload = () => frame.contentWindow.postMessage(channel.port2, "*", [channel.port2]);
-      frame.srcdoc = html;
-      document.getElementById("screen").append(frame);
+      frame.srcdoc = html.replace("</head>", () => frameStyle + "</head>");
+      screenBox.append(frame);
       return channel.port1;
     }
+
+    // Python helpers, kept separate so they never clash with names in file.py
+    const helperCode = `
+import tkinter
+
+def getRoot():
+    root = tkinter._default_root
+    try:
+        return root if root and root.winfo_exists() else None
+    except tkinter.TclError:
+        return None
+
+def fitWindow(width, height):
+    root = getRoot()
+    if root:
+        root.resizable(True, True)
+        root.maxsize(10000, 10000)
+        root.geometry(f"{width}x{height}+12+12")
+
+def sendKey(kind, key):
+    root = getRoot()
+    if root:
+        target = root.focus_get() or root
+        target.event_generate(f"<{kind}-{key}>")
+`;
 
     async function main() {
       const py = await loadPyodide();
@@ -43,7 +99,51 @@ tkinter_web.embed.setup(openPort)
       const code = await response.text();
 
       statusBox.hidden = true;
+      if (isTouch) arrowPad.style.display = "grid";
       await py.runPythonAsync(code);
+
+      const helpers = py.toPy({});
+      py.runPython(helperCode, { globals: helpers });
+      const fitWindow = helpers.get("fitWindow");
+      const sendKey = helpers.get("sendKey");
+
+      // Fit now, and again whenever the available room changes
+      // (32 is the title bar; 12 is the margin on each side)
+      new ResizeObserver(() => {
+        const width = Math.max(150, screenBox.clientWidth - 24);
+        const height = Math.max(100, screenBox.clientHeight - 24 - 32);
+        fitWindow(width, height);
+      }).observe(screenBox);
+
+      // Holding an arrow button repeats, like holding a real key
+      for (const button of arrowPad.querySelectorAll("button")) {
+        const key = button.dataset.key;
+        let delayTimer = null;
+        let repeatTimer = null;
+        let isDown = false;
+
+        function release() {
+          if (!isDown) return;
+          isDown = false;
+          clearTimeout(delayTimer);
+          clearInterval(repeatTimer);
+          sendKey("KeyRelease", key);
+        }
+
+        button.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          release();
+          isDown = true;
+          sendKey("KeyPress", key);
+          delayTimer = setTimeout(() => {
+            repeatTimer = setInterval(() => sendKey("KeyPress", key), 50);
+          }, 350);
+        });
+        for (const name of ["pointerup", "pointercancel", "pointerleave"]) {
+          button.addEventListener(name, release);
+        }
+        button.addEventListener("contextmenu", (event) => event.preventDefault());
+      }
     }
 
     main().catch((error) => {
