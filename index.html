@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Tkinter App</title>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    iframe { display: block; width: 100vw; height: 100vh; border: 0; }
+    #status { padding: 16px; margin: 0; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <pre id="status">Loading Python...</pre>
+  <div id="screen"></div>
+
+  <script src="https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.js"></script>
+  <script>
+    const statusBox = document.getElementById("status");
+
+    // Gives each Tk() window a place to draw and a line back to Python
+    function openPort(html) {
+      const frame = document.createElement("iframe");
+      const channel = new MessageChannel();
+      frame.onload = () => frame.contentWindow.postMessage(channel.port2, "*", [channel.port2]);
+      frame.srcdoc = html;
+      document.getElementById("screen").append(frame);
+      return channel.port1;
+    }
+
+    async function main() {
+      const py = await loadPyodide();
+      await py.loadPackage("micropip");
+      await py.pyimport("micropip").install("tkinter-web-backend==0.1.4");
+      py.runPython(`
+from js import openPort
+import tkinter_web.embed
+tkinter_web.embed.setup(openPort)
+`);
+
+      const response = await fetch("file.py", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not find file.py");
+      const code = await response.text();
+
+      statusBox.hidden = true;
+      await py.runPythonAsync(code);
+    }
+
+    main().catch((error) => {
+      statusBox.hidden = false;
+      statusBox.textContent = error.message;
+    });
+  </script>
+</body>
+</html>
