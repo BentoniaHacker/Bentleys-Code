@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bentley's Code</title>
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #c1121f; font-family: sans-serif; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #2d6a4f; font-family: sans-serif; }
     body { display: flex; flex-direction: column; height: 100dvh; }
     #status { margin: 0; padding: 16px; color: white; white-space: pre-wrap; }
     #screen { flex: 1; min-height: 0; position: relative; }
@@ -14,7 +14,7 @@
     /* Arrow pad: only shown on touchscreens */
     #arrowPad { display: none; grid-template-columns: repeat(3, 56px); grid-auto-rows: 48px;
                 gap: 6px; justify-content: center; padding: 8px; }
-    #arrowPad button { font-size: 22px; border: 0; border-radius: 10px; background: white; color: #c1121f;
+    #arrowPad button { font-size: 22px; border: 0; border-radius: 10px; background: white; color: #2d6a4f;
                        touch-action: none; user-select: none; -webkit-user-select: none; }
     #arrowPad button:active { opacity: 0.6; }
     [data-key="Up"]    { grid-area: 1 / 2; }
@@ -42,7 +42,7 @@
 
     // Styles added inside the Tkinter frame
     const frameStyle = `<style>
-      html, html body, #desktop { background: #c1121f !important; }
+      html, html body, #desktop { background: #2d6a4f !important; }
       @media (any-pointer: coarse) {
         /* a bigger, invisible grab area on the window's corner */
         .tkw-resize.se { width: 44px; height: 44px; right: -12px; bottom: -12px; z-index: 1000; }
